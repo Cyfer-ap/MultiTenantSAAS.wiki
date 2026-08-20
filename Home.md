@@ -1,34 +1,43 @@
 # MultiTenantSAAS Wiki
 
-MultiTenantSAAS is a full-stack multi-tenant SaaS platform focused on tenant isolation, authentication, permission-oriented authorization, organization-aware access, projects/tasks, subscription enforcement, PostgreSQL correctness, and production hardening.
+MultiTenantSAAS is a full-stack multi-tenant SaaS platform focused on tenant isolation, secure authentication, scoped authorization, project collaboration, subscription enforcement, PostgreSQL correctness and production-oriented engineering.
 
-This Wiki is the long-form technical reference for the repository. The version-controlled source for these pages lives in the main repository under `wiki/`; publishing is described in [[Wiki-Maintenance]].
+The version-controlled source for this Wiki lives under `wiki/` in the main repository. Publishing is described in [[Wiki-Maintenance]].
+
+Current snapshot: **post-PR #65 (`0e1edd6`)**.
 
 ## Current platform state
 
-Major foundations already implemented and hardened include:
+Major implemented capabilities include:
 
-- tenant and system-administrator control planes
-- JWT authentication, refresh-token rotation, logout, logout-all, password change/reset, and account lockout
+- separate tenant and system-admin control planes
+- JWT authentication, refresh-token rotation/revocation, logout/logout-all, verified-email login, OTP, password recovery and account lockout
 - shared-schema tenant isolation
-- permission-oriented authorization with scoped assignments
-- organization hierarchy and reporting relationships
+- scoped permission-oriented authorization and organization hierarchy
 - invitations
-- projects, memberships, and tasks
+- projects, memberships, tasks, Kanban/table workspace
+- task comments, mentions, activity, one-level replies and pinned comments
+- Cloudflare R2 / S3-compatible task attachments with presigned flows and lifecycle cleanup
 - tenant and platform audit logs
-- subscription plans, lifecycle evaluation, read-only enforcement, and resource quotas
-- PostgreSQL 17 + Flyway migration strategy
-- Docker/Compose development and deployment paths
-- PostgreSQL concurrency hardening and integration tests
-- request correlation IDs and completion logging
-- secured Actuator health/metrics access
-- SaaS-specific Micrometer counters
-- frontend route-level code splitting
-- CI, container/security checks, and Qodana analysis
+- internal subscription plans, lifecycle evaluation, read-only enforcement and quotas
+- tenant-scoped notification persistence and unread/read state
+- durable notification delivery records/outbox processing
+- email notification delivery integration
+- in-app notification center
+- task assignment/reassignment notifications
+- task status/cancellation notifications
+- comment, reply and mention notifications
+- precise task/comment/reply deep links
+- per-event optional email notification preferences
+- project membership add/role-change/remove notifications
+- PostgreSQL 17 + Flyway + Testcontainers validation
+- Docker/Compose execution paths
+- request correlation, Actuator/Micrometer observability
+- CI, security scanning, container validation and Qodana
 
 ## Stack
 
-**Backend:** Java 21, Spring Boot 4.0.7, Spring Security, OAuth2 Resource Server/JWT, Spring Data JPA/Hibernate, Flyway, PostgreSQL, H2 test/history path, Testcontainers, Actuator.
+**Backend:** Java 21, Spring Boot 4.0.7, Spring Security, OAuth2 Resource Server/JWT, Spring Data JPA/Hibernate, Flyway, PostgreSQL, Testcontainers, Actuator, AWS SDK v2.
 
 **Frontend:** React 19.2, TypeScript 6, Vite 8, Material UI 9, React Router 7, TanStack React Query, Axios, React Hook Form, Zod, Vitest and Testing Library.
 
@@ -50,6 +59,7 @@ Controller
   +--> authorization / scope evaluation
   +--> subscription access
   +--> quota enforcement
+  +--> domain invariants
   |
   v
 Transactional services
@@ -61,7 +71,25 @@ Tenant-scoped repositories
 PostgreSQL
 ```
 
-These controls are deliberately separate. Authorization does not bypass subscription restrictions, and a valid subscription does not grant missing permissions.
+Authorization does not bypass subscription restrictions, and a valid subscription does not grant missing permissions.
+
+## Current database checkpoint
+
+Portable common migrations now extend through **V27**:
+
+```text
+V21 task collaboration
+V22 task attachments
+V23 attachment cleanup hardening
+V24 comment replies and pins
+V25 notifications
+V26 notification deliveries
+V27 notification preferences
+```
+
+## Testing checkpoint
+
+Focused tests remain the primary regression layer. The post-PR #65 hardening checkpoint adds a cross-module critical tenant journey that exercises onboarding/login, invitation acceptance, project membership, task assignment, collaboration notifications/deep links, task status and session revocation in one flow. See [[Testing-and-CI]].
 
 ## Start here
 
@@ -73,7 +101,14 @@ These controls are deliberately separate. Authorization does not bypass subscrip
 - [[Frontend]]
 - [[Testing-and-CI]]
 
-For production and support work:
+## Product domains
+
+- [[Projects-and-Tasks]]
+- [[Collaboration-and-Attachments]]
+- [[Notifications]]
+- [[Subscriptions-and-Quotas]]
+
+## Production and support
 
 - [[Production-Deployment]]
 - [[Operations-and-Observability]]
@@ -81,11 +116,13 @@ For production and support work:
 - [[PostgreSQL-and-Flyway]]
 - [[Transaction-and-Concurrency]]
 
-For project status:
+## Project status
 
 - [[Roadmap]]
 - [[Developer-Handoff]]
 
 ## Production-readiness boundary
 
-The application has a strong production-readiness foundation, but remaining operational work includes database backup/restore, external monitoring/alerting, provider billing/webhooks, background jobs/notifications, and additional load/failure-recovery verification.
+The platform has a strong production-readiness foundation, but it is not yet fully production-complete. Remaining platform gaps include external billing/reconciliation, durable usage metering, tenant webhooks, API keys/service accounts, backup/restore drills, external alerting/runbooks, enterprise SSO, production R2 operations validation and broader failure/load verification.
+
+External billing is the next major platform milestone after the current documentation/critical-journey checkpoint.
