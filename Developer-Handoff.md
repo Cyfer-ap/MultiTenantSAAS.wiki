@@ -1,137 +1,59 @@
 # Developer Handoff
 
-Use this page to resume development without depending on prior chat/session history.
-
-## Repository
-
-```text
-Cyfer-ap/MultiTenantSAAS
-default branch: main
-base reviewed state: post-PR #65 (0e1edd6)
-```
-
-Always sync `main` before starting a new branch.
-
-## Read first
-
-1. [[Home]]
-2. [[Architecture]]
-3. [[Security-and-Authentication]]
-4. [[Authorization]]
-5. [[Collaboration-and-Attachments]]
-6. [[Notifications]]
-7. [[PostgreSQL-and-Flyway]]
-8. [[Testing-and-CI]]
-9. [[Operations-and-Observability]]
-10. [[Roadmap]]
-
-Repository-side focused notes remain under `guides/`.
+Repository: `Cyfer-ap/MultiTenantSAAS`
+Default branch: `main`
+Reviewed state: post-PR #98 (`87319f8`)
+Date: 2026-09-06
 
 ## Current phase
 
-**Product expansion + production/platform completion**
+**Billing & Payments complete at application level; next product milestone selection**
 
-The previous Step 40 transaction/concurrency phase is historical. Major database-backed hardening and PostgreSQL concurrency regression coverage are already present.
+Delivered through PR #98:
 
-The current short checkpoint is documentation synchronization plus one cross-module critical tenant journey. External billing is the next major platform milestone after the checkpoint.
+- provider-neutral Stripe/Razorpay billing
+- professional tenant plan/provider checkout UX
+- signed durable provider webhooks
+- webhook-driven subscription synchronization
+- provider-aware cancellation and stale-linkage recovery
+- cross-provider overwrite protection
+- idempotent repair for already-terminal provider subscriptions
+- billing event/subscription views and read-only reconciliation
+- durable usage metering
+- tenant API keys and isolated external API authentication
+- per-plan API-request quotas
+- subscription recovery checkout for read-only workspaces
 
-## Architecture boundaries to preserve
+## Stripe
 
-Do not collapse these concepts:
+Stripe is working in deployed Test Mode. Hosted Checkout completes, signed lifecycle webhooks synchronize local state, and provider-side cancellation was confirmed.
 
-```text
-authentication
-tenant isolation
-authorization
-subscription lifecycle
-quota enforcement
-domain invariants
-```
+The final cancellation discrepancy was caused by the Stripe webhook endpoint not subscribing to `customer.subscription.deleted`. Stripe cancelled correctly but local state remained `ACTIVE`. The endpoint is now configured for created/updated/deleted subscription events, and PR #98 handles already-terminal provider state idempotently.
 
-System-admin identity remains separate from tenant-user identity.
+## Razorpay
 
-## Current feature baseline
+Razorpay application integration is implemented, but hosted Test Mode recurring authorization remains externally blocked. Attempted sandbox cards fail within Razorpay before recurring authorization. Keep live mode deferred; do not treat this provider limitation as unfinished application billing work.
 
-Implemented product capabilities include:
+## Plan/provider boundary
 
-- tenant/system-admin control planes
-- hardened browser authentication/session lifecycle
-- verified-email login, OTP and password recovery
-- scoped authorization and organization hierarchy
-- subscription lifecycle/read-only/quota enforcement
-- projects, memberships and Kanban/table task workspace
-- comments, mentions, activity, replies and pinned comments
-- R2/S3-compatible task attachments with cleanup hardening
-- notification persistence/read state
-- durable notification delivery records/outbox processing
-- email notification delivery
-- in-app notification center
-- task assignment and task-status notifications
-- comment/reply/mention notifications
-- precise collaboration deep links
-- per-event email preferences
-- project membership notifications
+Application plan creation does not automatically provision Stripe Products/Prices or Razorpay Plans. Provider checkout requires explicit server-side mappings. Automatic provider provisioning is future optional work.
 
-## Migration invariant
+## Preserve these boundaries
 
-```text
-db/migration   -> historical H2 V1-V17
-db/postgresql  -> PostgreSQL V17 current-schema baseline
-db/common      -> portable V18+
-```
+- authentication, tenant isolation, authorization, subscription access and quotas are independent
+- checkout bypasses only lifecycle read-only enforcement and still requires `tenant.update`
+- provider webhooks remain authoritative for normal local lifecycle synchronization
+- verified provider lookup may repair stale terminal local state
+- provider plan/price IDs, API keys and secrets remain server-side
+- tenant API keys authenticate only `/api/external/**` and never impersonate users
 
-Current common migrations extend through **V27**. Never rewrite an already-applied migration.
+## Resume sequence
 
-## Critical journey
+1. consider Billing & Payments closed at application level
+2. start tenant-configurable outbound webhooks as the recommended next product milestone
+3. keep Stripe/Razorpay live readiness separate from feature development
+4. subsequently consider enterprise SSO, explain-access/delegation and deeper operational hardening
 
-`CriticalTenantJourneyIntegrationTest` is the cross-module checkpoint test. It verifies the composition of onboarding/login, invitation acceptance, project membership, task assignment, collaboration notifications, task status and session revocation.
+## Verification
 
-Run it with:
-
-```powershell
-cd multitenant-saas
-.\mvnw.cmd "-Dtest=CriticalTenantJourneyIntegrationTest" test
-```
-
-It supplements rather than replaces focused feature/security tests.
-
-## Verification checklist
-
-Backend:
-
-```powershell
-.\mvnw.cmd spotless:check
-.\mvnw.cmd test
-.\mvnw.cmd verify
-```
-
-Frontend when touched:
-
-```powershell
-npm run format:check
-npm run lint
-npm test
-npm run build
-```
-
-For PowerShell targeted Maven tests with multiple classes:
-
-```powershell
-.\mvnw.cmd "-Dtest=FirstTest,SecondTest" test
-```
-
-Keep required GitHub checks green before merge.
-
-## Next priority
-
-External billing is the next major platform feature. It should integrate with the existing subscription/entitlement domain through a clean provider boundary rather than replacing that domain model.
-
-## Deferred platform priorities
-
-- usage metering/accounting
-- tenant webhooks
-- API keys/service accounts
-- backup/restore, alerts and runbooks
-- enterprise SSO
-- authorization delegation/explain-access
-- broader load/failure-recovery and production R2 verification
+GitHub Actions remains authoritative where local Docker is unavailable. Require backend, PostgreSQL/Flyway, frontend, repository hygiene, security, container and Qodana checks before merge.

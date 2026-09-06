@@ -1,6 +1,8 @@
 # Production Deployment
 
-## Current staging topology
+Reviewed through PR #98 on 2026-09-06.
+
+## Current hosted topology
 
 ```text
 Render Static Site (frontend)
@@ -12,39 +14,82 @@ Render Web Service (backend)
 Neon PostgreSQL 17
 ```
 
-The hosted path has been used to verify HTTPS, authentication, CORS, Flyway/Hibernate validation, persistence, and core tenant/system flows.
+Frontend: `https://multitenantsaas-frontend.onrender.com`
+Backend: `https://multitenantsaas-akxn.onrender.com`
 
-## Spring profiles
+Use `SPRING_PROFILES_ACTIVE=postgres,production`.
 
-Hosted backend execution uses:
+## Billing deployment boundary
 
-```text
-SPRING_PROFILES_ACTIVE=postgres,production
+Billing & Payments is complete at application level, but Test Mode validation is not a live-production readiness claim. Provider live keys/plans/products and production operational checks remain separate work.
+
+## Stripe Test Mode
+
+Stripe can run beside Razorpay.
+
+Example server-side Test Mode variables:
+
+```dotenv
+STRIPE_BILLING_ENABLED=true
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_PRICE_PRO=price_...
+STRIPE_PRICE_ENTERPRISE=price_...
+STRIPE_SUCCESS_URL=https://multitenantsaas-frontend.onrender.com/subscription?checkout=success
+STRIPE_CANCEL_URL=https://multitenantsaas-frontend.onrender.com/subscription?checkout=cancelled
+STRIPE_WEBHOOK_ENABLED=true
+STRIPE_WEBHOOK_SECRET=whsec_...
 ```
 
-## Environment template
-
-Use:
+Register:
 
 ```text
-.env.production.example
+POST https://multitenantsaas-akxn.onrender.com/api/billing/webhooks/stripe
 ```
 
-as the variable inventory, but never commit real secrets.
+Required enabled subscription lifecycle events currently include:
 
-Important values include:
+```text
+customer.subscription.created
+customer.subscription.updated
+customer.subscription.deleted
+```
 
-- PostgreSQL JDBC URL
-- PostgreSQL username/password
-- JWT secret
-- allowed CORS origins
-- system-admin bootstrap controls
-- password-reset exposure controls
-- public endpoint rate limits
-- invitation expiration
-- frontend API base URL
+The deployed Stripe Test Mode path is validated for hosted checkout, signed lifecycle synchronization and provider-side cancellation.
 
-Recommended hosted rules include:
+Important incident note: during final cancellation validation, Stripe had cancelled subscriptions correctly but local state remained `ACTIVE` because `customer.subscription.deleted` was not enabled on the webhook endpoint. The endpoint configuration is now corrected; PR #98 additionally repairs already-terminal provider state idempotently.
+
+## Razorpay Test Mode
+
+Example variable names:
+
+```dotenv
+RAZORPAY_BILLING_ENABLED=true
+RAZORPAY_KEY_ID=...
+RAZORPAY_KEY_SECRET=...
+RAZORPAY_PLAN_PRO=plan_...
+RAZORPAY_PLAN_ENTERPRISE=plan_...
+RAZORPAY_SUBSCRIPTION_TOTAL_COUNT=120
+RAZORPAY_WEBHOOK_ENABLED=true
+RAZORPAY_WEBHOOK_SECRET=...
+```
+
+Correct webhook target:
+
+```text
+POST https://multitenantsaas-akxn.onrender.com/api/billing/webhooks/razorpay
+```
+
+Razorpay checkout creation/redirect works, but recurring Test Mode authorization remains provider-sandbox blocked: attempted cards fail before authorization completes. Keep live readiness deferred.
+
+## Provider plan mapping
+
+Application plans are separate from Stripe Products/Prices and Razorpay Plans. Creating an application plan through system administration does not automatically provision provider billing objects. New paid plans need explicit server-side provider mappings before checkout can be enabled for those providers.
+
+## Standard environment safety
+
+Never commit or expose provider keys, API secrets, webhook secrets or provider plan/price IDs. Rotate any credential exposed in a screenshot, log or commit.
+
+Also configure database, JWT, CORS, bootstrap and frontend URL variables from the production environment template. Keep:
 
 ```text
 SYSTEM_ADMIN_BOOTSTRAP_ENABLED=false
@@ -53,37 +98,4 @@ CORS_ALLOWED_ORIGINS=<hosted frontend only>
 FORWARD_HEADERS_STRATEGY=framework
 ```
 
-## Production Spring hardening
-
-The production profile:
-
-- hides internal exception detail
-- disables Open Session in View
-- uses Hibernate schema validation
-- disables Flyway clean
-- restricts Actuator exposure
-- suppresses health details/components
-- avoids verbose security/database logging
-
-## Frontend deployment
-
-Render Static Site configuration:
-
-```text
-Root Directory: multitenant-saas-frontend
-Build: npm ci && npm run build
-Publish: dist
-```
-
-`VITE_API_BASE_URL` points to the hosted backend. SPA routes rewrite to `/index.html`.
-
-## Remaining production-readiness work
-
-Hosted staging is not the same as a production SLA. Remaining work includes:
-
-- database backup/restore drills
-- external monitoring and alerting
-- secrets rotation/management
-- load and failure-recovery verification
-- payment-provider integration and webhook idempotency
-- background jobs/notifications when required
+Hosted staging is not a production SLA. Backup/restore drills, alerts, runbooks, load/failure testing and production R2 validation remain.

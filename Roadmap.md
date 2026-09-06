@@ -2,83 +2,62 @@
 
 ## Current
 
-The platform foundation, PostgreSQL path, transaction/concurrency hardening, production-oriented deployment configuration, observability foundation and Wiki publication flow are in place.
+The billing milestone is closed at application level through PR #98.
 
-Recent completed product/platform milestones include:
+Completed billing/platform capabilities include:
 
-- authentication and browser-session hardening
-- project Kanban/task collaboration workspace
-- task comments, mentions and activity
-- one-level replies and pinned comments
-- Cloudflare R2 / S3-compatible task attachments and cleanup hardening
-- notification persistence
-- durable notification delivery records/outbox processing
-- email notification delivery
-- in-app notification center
-- task assignment and task-status notifications
-- comment/reply/mention notifications
-- precise task/comment/reply notification deep links
-- per-event optional email preferences
-- project membership notifications
+- provider-neutral Stripe/Razorpay checkout
+- professional plan/provider checkout UX
+- signed durable webhooks
+- webhook-driven subscription lifecycle
+- cancellation, provider-linkage recovery and stale-state repair
+- operations visibility and reconciliation
+- durable usage metering
+- tenant API keys and external API authentication
+- plan-level API request quotas
+- checkout recovery for read-only workspaces
 
-The current phase is **product expansion + production/platform completion**.
+Stripe is validated in deployed Test Mode for hosted Checkout, signed lifecycle synchronization and provider-side cancellation.
 
-The current short checkpoint is:
+Razorpay application integration is implemented, but recurring Test Mode authorization remains provider-sandbox blocked. This is no longer an active application-development blocker.
 
-1. synchronize repository/Wiki documentation through PR #65
-2. add a cross-module critical tenant integration journey
+## Next major product milestone
 
-After that, **external billing** becomes the active platform milestone.
+### 1. Tenant-configurable outbound webhooks
 
-## Near term
+Recommended next feature.
 
-1. complete the post-PR #65 documentation and critical-journey checkpoint
-2. add an external billing provider boundary without replacing the existing subscription/entitlement domain
-3. add signed billing webhooks, replay protection, durable provider-event handling and reconciliation
-4. add durable usage metering/accounting
-5. add database backup/restore procedure, recovery drill, alerts and operational runbooks
-6. add tenant integration capabilities such as outbound webhooks and API keys/service accounts
-7. perform focused load/failure-recovery and production R2 operational verification
+Target capabilities:
 
-## Platform backlog
+- tenant-admin endpoint registration
+- event subscription selection
+- encrypted/signing-secret management
+- HMAC-signed outbound deliveries
+- durable delivery records
+- retry/backoff/lease/idempotency semantics
+- delivery history and failure visibility
+- manual replay
+- tenant isolation and scoped authorization
+- initial domain-event catalogue for projects, tasks, collaboration, membership and selected subscription events
 
-- external payment-provider integration and reconciliation
-- durable usage metering/accounting
-- tenant-configurable outbound webhooks
-- API keys and service accounts
-- backup/restore drills and operational alerting/runbooks
-- enterprise SSO / federated authentication
-- advanced authorization delegation and explain-access
+This reuses proven platform patterns from durable notifications and inbound billing webhooks while exposing a high-value integration surface to tenant systems.
 
-## Notification status
+## Following platform work
 
-Do not list the following as deferred notification foundation work anymore:
+2. enterprise SSO
+3. authorization delegation and explain-access
+4. backup/restore drills, monitoring, alerts and operational runbooks
+5. broader load/failure-recovery and production R2 verification
+6. optional notification expansion such as digests/live browser delivery
 
-- PostgreSQL-backed notification delivery records/outbox processing
-- email notification delivery integration
-- in-app notification persistence/read state
-- task assignment/reassignment notifications
-- task status/cancellation notifications
-- comment/reply/mention notifications
-- precise task/comment/reply deep links
-- per-event email preferences
-- project membership notifications
+## Independent provider/live-readiness track
 
-Remaining notification work is optional expansion such as workspace-invitation event wiring, digests, live browser delivery and admin/delivery observability.
-
-## Testing direction
-
-The critical journey added in the current checkpoint uses the existing Spring integration stack to protect cross-module wiring. A dedicated browser E2E runner remains a future testing-infrastructure decision rather than a prerequisite for billing.
+- preserve the working Stripe Test Mode path
+- keep Razorpay integration available while its sandbox authorization remains blocked
+- rotate any exposed test credentials
+- enable live keys/plans only after provider-specific readiness review
+- automatic Stripe/Razorpay plan provisioning may be evaluated later; current system-admin plan creation does not create provider Products/Prices/Plans
 
 ## Engineering rules
 
-New work must continue to preserve:
-
-- tenant isolation
-- backend-authoritative authorization
-- subscription/quota enforcement
-- stable API contracts
-- Flyway migration invariants
-- database-backed concurrency correctness
-- auditability for sensitive mutations
-- explicit provider boundaries for external integrations
+Preserve tenant isolation, backend-authoritative authorization, webhook-authoritative normal billing state, verified provider reconciliation, Flyway invariants, database-backed concurrency, auditability and server-only secret/provider mappings.

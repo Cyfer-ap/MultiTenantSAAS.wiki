@@ -1,120 +1,62 @@
 # Testing and CI
 
-## Backend local verification
+Reviewed through PR #98 on 2026-09-06.
 
-Use the Maven Wrapper:
+## Authoritative gates
 
-```powershell
-cd multitenant-saas
+GitHub Actions is authoritative where local Docker is unavailable. Required repository coverage includes:
 
-.\mvnw.cmd spotless:apply
-.\mvnw.cmd spotless:check
-.\mvnw.cmd test
-.\mvnw.cmd verify
-```
+- repository hygiene
+- backend tests and Maven verification
+- PostgreSQL/Flyway integration
+- frontend formatting, lint, tests and build
+- security scanning
+- Compose and backend/frontend container validation
+- Qodana
 
-For multiple targeted tests in PowerShell, quote the property containing commas:
+The billing hardening sequence through PR #98 was validated through the required CI families.
 
-```powershell
-.\mvnw.cmd "-Dtest=FirstTest,SecondTest" test
-```
+## Billing coverage in CI
 
-## Backend coverage priorities
+Automated tests cover:
 
-Tests should cover:
+- provider registry and checkout validation
+- Stripe and Razorpay HTTP contracts with mock servers
+- signature verification, replay/duplicate handling and durable events
+- lifecycle mapping and out-of-order/terminal-state safety
+- cross-provider subscription overwrite protection
+- provider ownership and durable-history cancellation recovery
+- Stripe period-end cancellation request semantics
+- idempotent reconciliation when a provider is already terminal
+- cancellation and reconciliation
+- usage event idempotency and period aggregation
+- tenant API-key lifecycle/authentication/metering
+- plan-level API request quotas
+- checkout configuration and duplicate-subscription protection
+- checkout recovery through the read-only interceptor
+- HTTP-level webhook authentication/security boundaries
 
-- tenant isolation
-- authentication/session behavior
-- authorization scopes
-- account-state invariants
-- invitation lifecycle
-- projects/tasks
-- collaboration and notification recipient/deep-link behavior
-- subscription access and quota behavior
-- concurrency
-- PostgreSQL/Flyway compatibility
-- operational filters/metrics where behavior matters
+## Provider E2E boundary
 
-## Cross-module critical tenant journey
+Stripe has passed deployed Test Mode checkout, signed lifecycle synchronization and provider-side cancellation validation.
 
-The post-PR #65 hardening checkpoint adds `CriticalTenantJourneyIntegrationTest`.
+A critical deployment lesson from final cancellation testing: CI correctly covered the application mapper for `customer.subscription.deleted`, but the Stripe Dashboard webhook endpoint had not enabled that event. Stripe therefore cancelled successfully while the application missed the terminal event. The Test Mode endpoint now enables created/updated/deleted subscription events, and PR #98 provides defensive stale-state repair.
 
-The purpose of this test is not to duplicate every focused assertion. It protects the seams between major user-facing subsystems in one realistic flow:
+Razorpay sandbox availability cannot be proven by CI. Hosted Test Mode checkout opens, but attempted sandbox cards currently fail before recurring authorization.
 
-```text
-tenant onboarding + admin login
-        ↓
-invite/accept member + member login
-        ↓
-create project + add member
-        ↓
-assign task
-        ↓
-create mentioned comment + reply
-        ↓
-verify notification types and exact deep links
-        ↓
-change task status + verify notification read state
-        ↓
-logout-all + verify session credentials are revoked
-```
+## Billing closure verification
 
-Run only this journey with:
+Application-level Billing & Payments is considered complete because:
 
-```powershell
-cd multitenant-saas
-.\mvnw.cmd "-Dtest=CriticalTenantJourneyIntegrationTest" test
-```
+1. Stripe checkout is validated against the real Test Mode provider
+2. signed webhook synchronization is validated
+3. provider-side cancellation is validated
+4. missed terminal webhook state is recoverable idempotently
+5. invalid/unsigned webhook paths fail closed
+6. reconciliation and provider-linkage recovery are covered
+7. the full CI matrix protects regressions
+8. Razorpay's remaining failure occurs at external sandbox authorization rather than missing application architecture
 
-Focused tests remain the authoritative place for detailed edge cases and security boundaries.
+## Without local Docker
 
-## Browser E2E status
-
-The frontend currently uses Vitest + Testing Library and already has focused project/Kanban/collaboration/deep-link regression coverage. A dedicated browser E2E runner such as Playwright is **not** introduced in this checkpoint so a new dependency, browser installation and CI job do not get mixed into a documentation/hardening change.
-
-Browser E2E can be added later as a standalone testing-infrastructure slice when its maintenance cost is justified.
-
-## Frontend verification
-
-```powershell
-cd multitenant-saas-frontend
-
-npm run format
-npm run format:check
-npm run lint
-npm test
-npm run build
-```
-
-## PostgreSQL
-
-PostgreSQL integration tests use Testcontainers. When Docker is available, the database path should execute rather than silently relying on H2 semantics.
-
-## GitHub quality gates
-
-Repository CI/security coverage includes:
-
-```text
-Repository Hygiene
-Backend
-PostgreSQL & Flyway
-Frontend
-Trivy filesystem/source scan
-Qodana
-
-Container CI:
-Compose Validation
-Backend Container
-Frontend Container
-```
-
-Qodana is useful static analysis; repository branch policy determines whether a specific Qodana result is merge-blocking.
-
-## Repository hygiene
-
-Before finalizing a change:
-
-```powershell
-git diff --check
-git status --short
-```
+Contributors may rely on GitHub Actions for PostgreSQL and container validation, then perform provider smoke testing only in deployed Test Mode. Live-provider configuration is outside the current application test scope.

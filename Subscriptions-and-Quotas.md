@@ -1,74 +1,61 @@
 # Subscriptions and Quotas
 
+Reviewed through PR #98 on 2026-09-06.
+
+## Milestone status
+
+**Billing & Payments is complete at application level.**
+
+Provider live-readiness remains a separate deployment/operations concern.
+
 ## Separation of concerns
 
-Subscription code answers distinct questions:
+Keep application plans, stored subscription lifecycle, evaluated access, entitlements, usage and provider objects separate.
 
-1. which plan applies?
-2. what lifecycle state is stored?
-3. what access does that state currently permit?
-4. what entitlements and limits apply?
-5. what usage has already been consumed?
+Application plan codes are mapped to provider plan/price IDs on the server. Provider IDs are not returned to the frontend.
 
-Do not collapse lifecycle status, evaluated access and quota usage into one boolean.
+Creating a new application plan through system administration does **not** automatically create Stripe Products/Prices or Razorpay Plans. A provider mapping must exist before that provider can offer checkout for the plan.
 
-## Access reasons
+## Access and recovery
 
-Current access-reason semantics include:
+Ordinary tenant writes are rejected with `WORKSPACE_READ_ONLY` when lifecycle access is unavailable. Billing checkout is an explicitly permitted recovery action, but tenant authorization is still required.
 
-```text
-ACTIVE
-TRIAL_ACTIVE
-PAST_DUE_GRACE
-NO_SUBSCRIPTION
-PLAN_INACTIVE
-CANCELLED
-EXPIRED
-PERIOD_EXPIRED
-TRIAL_EXPIRED
-```
+Resource limits and per-period API limits are independent of lifecycle access.
 
-## Workspace read-only enforcement
+## Billing implementation
 
-When evaluated subscription access does not permit ordinary tenant mutations, the central mutation guard returns a business restriction rather than pretending the user lacks authorization.
+- safe checkout configuration discovery
+- professional plan/provider selection UX
+- hosted Stripe and Razorpay subscription checkout
+- signed durable webhooks with duplicate/replay protection
+- lifecycle mapping for supported provider events
+- provider-aware cancellation
+- provider-linkage/history recovery
+- cross-provider overwrite protection
+- stale-terminal-state repair from verified provider state
+- system-admin billing operations visibility
+- read-only provider reconciliation
+- append-only usage events
+- tenant API-key creation/list/revocation
+- API-key authentication only under `/api/external/**`
+- plan-level `API_REQUESTS` quota enforcement with atomic consumption and `429 Retry-After`
 
-Typical contract:
+Normal local provider-linked subscription state is webhook-authoritative.
 
-```text
-HTTP 409
-restriction = WORKSPACE_READ_ONLY
-resource = workspace
-```
+## Current provider status
 
-Read operations can remain available.
+### Stripe
 
-## Resource quotas
+Stripe is working in deployed Test Mode. Hosted Checkout completes, signed subscription webhooks synchronize local state, and provider-side cancellation has been confirmed.
 
-When the workspace is otherwise writable, resource capacity can independently reject growth.
+The final cancellation synchronization defect was configuration-related: the Stripe endpoint was missing `customer.subscription.deleted`. Stripe cancelled subscriptions correctly, but local state remained `ACTIVE`. The endpoint now subscribes to created/updated/deleted lifecycle events and PR #98 handles already-terminal provider state idempotently.
 
-Examples:
+### Razorpay
 
-```text
-USER_LIMIT_REACHED
-PROJECT_LIMIT_REACHED
-```
+Razorpay application integration is implemented, but Test Mode recurring authorization remains provider-sandbox blocked. Subscription creation and hosted redirect work; attempted test cards fail inside Razorpay before recurring authorization.
 
-Quota-sensitive creation is transactionally serialized against tenant subscription state.
+This external limitation does not invalidate application/CI coverage and does not keep the billing milestone open.
 
-## Recovery
+## Live-mode boundary
 
-Selected cleanup/recovery operations may remain available so a tenant can reduce usage and return to compliance.
-
-## Metrics
-
-Blocked tenant growth is counted using:
-
-```text
-saas.subscription.restrictions
-```
-
-Tags are bounded categories such as restriction type, resource and access reason. Tenant IDs, user IDs and emails are intentionally not metric tags.
-
-## Billing boundary
-
-Provider checkout, invoices, webhook reconciliation and payment-provider idempotency remain separate future production work until explicitly implemented and tested.
+Neither Test Mode validation nor mocked provider contracts constitute a production/live-readiness claim. Live keys, live provider products/plans and production operational checks are a separate provider-specific track.

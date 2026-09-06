@@ -1,92 +1,60 @@
 # Architecture
 
-## Repository layout
+Reviewed through PR #98 on 2026-09-06.
 
-```text
-MultiTenantSAAS/
-├── .github/                         CI, security and quality workflows
-├── guides/                          focused engineering documentation
-├── wiki/                            version-controlled GitHub Wiki source
-├── scripts/                         verification and Wiki publishing helpers
-├── multitenant-saas/                Spring Boot backend
-├── multitenant-saas-frontend/       React/Vite frontend
-├── compose.yaml                     full-stack Compose environment
-├── docker-compose.postgres.yml      PostgreSQL-only development environment
-├── .env.example
-├── .env.production.example
-└── qodana.yaml
-```
+## Stack and planes
 
-## Technology boundaries
+The platform uses Java 21/Spring Boot 4.0.7, React 19.2/TypeScript 6/Vite 8 and PostgreSQL 17/Flyway. Tenant and system-admin identities remain separate control planes.
 
-### Backend
-
-- Java 21
-- Spring Boot 4.0.7
-- Spring Web MVC
-- Spring Security
-- OAuth2 Resource Server / JWT
-- Spring Data JPA / Hibernate
-- Flyway
-- PostgreSQL 17
-- H2 historical/test path
-- Testcontainers
-- Actuator / Micrometer
-- Maven Wrapper
-
-### Frontend
-
-- React 19.2
-- TypeScript 6
-- Vite 8
-- Material UI 9
-- React Router 7
-- TanStack React Query
-- Axios
-- React Hook Form + Zod
-- Vitest + Testing Library
-
-## Two control planes
-
-The platform deliberately separates:
-
-1. **Tenant plane** — tenant users, organization, authorization, projects, tasks, invitations, subscription state and tenant audit activity.
-2. **System plane** — system administrators, platform dashboards, tenant administration, plan/subscription administration and platform audit activity.
-
-A system administrator is not a tenant user with a stronger tenant role.
-
-## Backend enforcement pipeline
+## Enforcement pipeline
 
 ```text
 authentication
     ↓
 tenant boundary
     ↓
-authorization and target scope
+authorization and scope
     ↓
-subscription lifecycle access
+subscription lifecycle
     ↓
-resource quota
+resource/API quota
     ↓
 domain invariant
     ↓
-database constraint / transaction
+transaction/database constraint
 ```
 
-A business operation may need to satisfy every layer.
+## Billing architecture
 
-## Persistence
+```text
+application plan
+    + server-side provider-plan/price mapping
+        ↓
+provider-neutral checkout service
+        ↓
+Stripe or Razorpay hosted checkout
+        ↓
+signed webhook
+        ↓
+durable billing event + replay protection
+        ↓
+locked tenant subscription synchronization
+        ↓
+access, entitlement and quota evaluation
+```
 
-Production-readiness work targets PostgreSQL. Schema evolution belongs to Flyway; Hibernate validates the production schema rather than creating it.
+The application plan catalogue and provider billing catalogues are separate. System-admin plan creation does not automatically create Stripe Products/Prices or Razorpay Plans. Provider checkout requires explicit server-side mappings.
 
-Tenant-scoped tables and repository queries must retain the tenant boundary. Prefer a tenant-qualified database lookup over an unscoped entity lookup followed by an in-memory tenant check.
+Cancellation delegates to the linked provider, with ownership/history recovery when linkage is stale. Normal lifecycle state is webhook-authoritative. Verified provider state may repair a stale terminal local row when a cancellation succeeded but its terminal webhook was missed.
 
-## Cross-cutting design rules
+Stripe's final cancellation issue exposed that exact case: Stripe had cancelled subscriptions, but `customer.subscription.deleted` was not enabled on the endpoint. The endpoint configuration is now correct and PR #98 provides idempotent repair.
 
-- tenant isolation is never implied by role
-- frontend visibility is not authorization
-- subscription state is not authorization
-- resource quotas are not subscription lifecycle state
-- database invariants should be backed by constraints/locks when concurrency matters
-- sensitive operations should be auditable
-- request correlation data is operational metadata, not a business identifier
+Checkout is permitted for a read-only workspace as a recovery action, but tenant authorization remains required.
+
+## API keys and metering
+
+Tenant API keys are revealed once, stored as hashes and accepted only under `/api/external/**`. Accepted calls record attributed `API_REQUESTS` usage and consume plan-period limits atomically.
+
+## Operational boundary
+
+**Billing & Payments is complete at application level.** Stripe is validated in deployed Test Mode for hosted Checkout, lifecycle webhooks and cancellation. Razorpay application integration is implemented but real recurring Test Mode authorization remains provider-sandbox blocked. Live-provider readiness remains separate operational work.
